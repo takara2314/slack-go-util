@@ -15,8 +15,9 @@ import (
 var md = goldmark.New()
 
 // Linkify's email detection also matches package versions such as react@18.2.0.
+// Anchor the never-match pattern to avoid rescanning the rest of the line at each space.
 var blockMarkdown = goldmark.New(goldmark.WithExtensions(
-	extension.NewLinkify(extension.WithLinkifyEmailRegexp(regexp.MustCompile("a^"))),
+	extension.NewLinkify(extension.WithLinkifyEmailRegexp(regexp.MustCompile("^a^"))),
 ))
 
 // ConvertMarkdownTextToBlocks converts a markdown text to a slice of slack blocks.

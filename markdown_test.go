@@ -1,6 +1,7 @@
 package util
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -36,6 +37,12 @@ func TestConvertMarkdownTextToBlocks(t *testing.T) {
 			Text: &slack.TextBlockObject{Type: slack.MarkdownType, Text: value},
 		}}
 	}
+	nested := list([]slack.RichTextSectionElement{text("Parent")})
+	nestedBlock := nested[0].(*slack.RichTextBlock)
+	child := list([]slack.RichTextSectionElement{link("https://example.com/a", "https://example.com/a")})[0].(*slack.RichTextBlock).Elements[0].(*slack.RichTextList)
+	child.Indent = 1
+	nestedBlock.Elements = append(nestedBlock.Elements, child)
+
 	tests := []struct {
 		name     string
 		markdown string
@@ -695,6 +702,7 @@ func TestConvertMarkdownTextToBlocks(t *testing.T) {
 			),
 		},
 		{
+			// List item line breaks are already dropped. This case checks that no empty text element is emitted.
 			name:     "autolink before list line break",
 			markdown: "- a\n  https://example.com/a\n  b",
 			want: list([]slack.RichTextSectionElement{
@@ -710,6 +718,23 @@ func TestConvertMarkdownTextToBlocks(t *testing.T) {
 			name:     "bare URL code and mentions stay verbatim in paragraph",
 			markdown: "https://example.com/a `https://example.com/b` <@U123> <#C123|general>",
 			want:     paragraph("https://example.com/a `https://example.com/b` <@U123> <#C123|general>"),
+		},
+		{
+			name:     "URL punctuation in list",
+			markdown: "- Document(https://example.com/a), end\n- (see https://example.com/a.)",
+			want: list(
+				[]slack.RichTextSectionElement{
+					text("Document("), link("https://example.com/a", "https://example.com/a"), text("), end"),
+				},
+				[]slack.RichTextSectionElement{
+					text("(see "), link("https://example.com/a", "https://example.com/a"), text(".)"),
+				},
+			),
+		},
+		{
+			name:     "bare URL in nested list",
+			markdown: "- Parent\n  - https://example.com/a",
+			want:     nested,
 		},
 	}
 
@@ -739,8 +764,16 @@ func TestConvertMarkdownTextToBlocks(t *testing.T) {
 						continue
 					}
 
-					if list, ok := richTextBlock.Elements[0].(*slack.RichTextList); ok {
-						wantList := wantRichTextBlock.Elements[0].(*slack.RichTextList)
+					for k, element := range richTextBlock.Elements {
+						list, ok := element.(*slack.RichTextList)
+						wantList, wantOK := wantRichTextBlock.Elements[k].(*slack.RichTextList)
+						if ok != wantOK {
+							t.Errorf("list type mismatch at index=%d,%d, got=%T, want=%T",
+								i, k, element, wantRichTextBlock.Elements[k])
+						}
+						if !ok || !wantOK {
+							continue
+						}
 						if list.Style != wantList.Style {
 							t.Errorf("list style mismatch at index=%d, got=%v, want=%v",
 								i, list.Style, wantList.Style)
@@ -757,8 +790,13 @@ func TestConvertMarkdownTextToBlocks(t *testing.T) {
 							wantSection := wantList.Elements[j].(*slack.RichTextSection)
 
 							if !reflect.DeepEqual(section.Elements, wantSection.Elements) {
-								t.Errorf("section elements mismatch at index=%d,%d, got=%#v, want=%#v",
-									i, j, section.Elements, wantSection.Elements)
+								gotJSON, gotErr := json.Marshal(section.Elements)
+								wantJSON, wantErr := json.Marshal(wantSection.Elements)
+								if gotErr != nil || wantErr != nil {
+									t.Fatalf("marshal section elements: got error=%v, want error=%v", gotErr, wantErr)
+								}
+								t.Errorf("section elements mismatch at index=%d,%d,%d, got=%s, want=%s",
+									i, k, j, gotJSON, wantJSON)
 							}
 						}
 					}
