@@ -465,6 +465,8 @@ func newRichTextPreformatted(elements []slack.RichTextSectionElement) *slack.Ric
 	return p
 }
 
+// autoLinkParts returns the URL and label of an autolink. goldmark also parses
+// Slack's <url|label> as an autolink, with the pipe and label inside the URL.
 func autoLinkParts(link *ast.AutoLink, source []byte) (url, label string) {
 	url = string(link.URL(source))
 	label = string(link.Label(source))

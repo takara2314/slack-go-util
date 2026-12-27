@@ -778,6 +778,10 @@ func TestConvertMarkdownTextToBlocks(t *testing.T) {
 							t.Errorf("list style mismatch at index=%d, got=%v, want=%v",
 								i, list.Style, wantList.Style)
 						}
+						if list.Indent != wantList.Indent {
+							t.Errorf("list indent mismatch at index=%d, got=%v, want=%v",
+								i, list.Indent, wantList.Indent)
+						}
 
 						if len(list.Elements) != len(wantList.Elements) {
 							t.Errorf("list item count mismatch at index=%d, got=%v, want=%v",
